@@ -243,7 +243,7 @@ void __init ksu_syscall_hook_manager_init(void)
     pr_info("hook_manager: ksu_hook_manager_init called\n");
 
     if (ksu_dispatcher_nr < 0) {
-        ret = ksu_samsung_rkp_init();
+        int ret = ksu_samsung_rkp_init();
         if (ret) {
             pr_err("hook_manager: Samsung RKP fallback unavailable: %d\n",
                    ret);
@@ -257,11 +257,6 @@ void __init ksu_syscall_hook_manager_init(void)
     }
 
     syscall_hook_manager_initialized = true;
-
-#ifdef CONFIG_KRETPROBES
-    syscall_regfunc_rp = init_kretprobe("syscall_regfunc", syscall_regfunc_handler);
-    syscall_unregfunc_rp = init_kretprobe("syscall_unregfunc", syscall_unregfunc_handler);
-#endif
 
     // Register syscall hooks via dispatcher
     ksu_register_syscall_hook(__NR_setresuid, ksu_hook_setresuid);
@@ -297,11 +292,6 @@ void __exit ksu_syscall_hook_manager_exit(void)
     unregister_trace_sys_enter(ksu_sys_enter_handler, NULL);
     tracepoint_synchronize_unregister();
     pr_info("hook_manager: sys_enter tracepoint unregistered\n");
-#endif
-
-#ifdef CONFIG_KRETPROBES
-    destroy_kretprobe(&syscall_regfunc_rp);
-    destroy_kretprobe(&syscall_unregfunc_rp);
 #endif
 
     ksu_unregister_syscall_hook(__NR_setresuid);
