@@ -1,1 +1,1 @@
-run 2026-12-17T06:30Z: rebuild after the RKP ret-scope and legacy kretprobe cleanup.
+run 2026-12-17T20:40Z: scheduled producer refresh via DSH timer; bumping this file runs auto-sync-build.
