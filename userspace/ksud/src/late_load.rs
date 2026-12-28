@@ -94,6 +94,7 @@ pub fn run(package_name: &String, kmi: Option<String>, allow_shell: bool, soft_r
     utils::stage_daemon().context("Failed to stage ksud after module load")?;
     utils::finish_install(None).context("Failed to finish ksud installation")?;
 
+    crate::module::init_module_dirs();
     crate::hot_install::clean_trash();
 
     // 5. Handle module updates
