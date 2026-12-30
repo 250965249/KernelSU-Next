@@ -75,7 +75,7 @@ private val SettingsGroupBottomShape = stackShape(isLast = true)
 @Composable
 fun SettingScreen(navigator: DestinationsNavigator) {
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(rememberTopAppBarState())
-    val snackBarHost = LocalSnackbarHost.current
+    val snackBarHost = remember { SnackbarHostState() }
 
     val isManager = Natives.isManager
     val ksuVersion = if (isManager) Natives.version else null
@@ -163,7 +163,7 @@ fun SettingScreen(navigator: DestinationsNavigator) {
         topBar = {
             TopBar(scrollBehavior = scrollBehavior)
         },
-        snackbarHost = { SnackbarHost(snackBarHost, modifier = Modifier.padding(bottom = navBarPadding)) },
+        snackbarHost = { ExpressiveSnackbarHost(snackBarHost, modifier = Modifier.padding(bottom = navBarPadding)) },
         contentWindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
     ) { innerPadding ->
         Column(
@@ -471,6 +471,7 @@ private fun SecurityCard(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val isGkiKernel = remember { getKernelVersion().isGKI() }
+    var isSelinuxPermissive by remember { mutableStateOf(getSelinuxEnforce() == false) }
     var susfsAlreadySupported by remember { mutableStateOf(false) }
     var susfsGuardLkmLoaded by remember { mutableStateOf(false) }
     var susfsLoadInProgress by remember { mutableStateOf(false) }
@@ -595,10 +596,6 @@ private fun SecurityCard(
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         SectionTitle(stringResource(R.string.settings_system_management))
-        var isSelinuxPermissive by rememberSaveable {
-            mutableStateOf(getSelinuxEnforce() == false)
-        }
-
         SwitchItem(
             icon = Icons.Filled.Security,
             title = stringResource(R.string.set_selinux),
@@ -619,7 +616,7 @@ private fun SecurityCard(
                     .fillMaxWidth()
                     .clip(SettingsGroupMiddleShape)
                     .clickable(enabled = !susfsLoadInProgress) { showSusfsLoadSheet = true },
-                colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+                colors = switchItemColors(checked = false),
                 leadingContent = { Icon(Icons.Filled.Memory, null) },
                 headlineContent = {
                     Text(
@@ -639,7 +636,7 @@ private fun SecurityCard(
                 .fillMaxWidth()
                 .clip(SettingsGroupMiddleShape)
                 .clickable { navigator.navigate(AppProfileTemplateScreenDestination) },
-            colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+            colors = switchItemColors(checked = false),
             leadingContent = { Icon(Icons.Filled.Fence, null) },
             headlineContent = {
                 Text(
@@ -658,7 +655,7 @@ private fun SecurityCard(
                 .fillMaxWidth()
                 .clip(SettingsGroupMiddleShape)
                 .clickable { navigator.navigate(BackupRestoreScreenDestination) },
-            colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+            colors = switchItemColors(checked = false),
             leadingContent = { Icon(Icons.Filled.Backup, null) },
             headlineContent = {
                 Text(
@@ -675,7 +672,7 @@ private fun SecurityCard(
                 .fillMaxWidth()
                 .clip(if (showUninstall) SettingsGroupMiddleShape else SettingsGroupBottomShape)
                 .clickable { navigator.navigate(DeveloperScreenDestination) },
-            colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+            colors = switchItemColors(checked = false),
             leadingContent = { Icon(Icons.Filled.DeveloperBoard, null) },
             headlineContent = {
                 Text(
@@ -785,6 +782,7 @@ private fun SusfsLoadBottomSheet(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun AppSettingsCard(
     navigator: DestinationsNavigator,
@@ -868,14 +866,13 @@ private fun AppSettingsCard(
                     Text(stringResource(R.string.settings_app_lock_summary))
                     if (requireBiometric) {
                         Box {
-                            Text(
-                                text = "${stringResource(R.string.settings_app_lock_timeout)}: $timeoutLabel",
-                                color = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier
-                                    .padding(top = 4.dp)
-                                    .clickable { showTimeoutMenu = true }
-                                    .padding(vertical = 4.dp)
-                            )
+                            FilledTonalButton(
+                                onClick = { showTimeoutMenu = true },
+                                shapes = ButtonDefaults.shapes(),
+                                modifier = Modifier.padding(top = 4.dp)
+                            ) {
+                                Text("${stringResource(R.string.settings_app_lock_timeout)}: $timeoutLabel")
+                            }
                             DropdownMenu(
                                 expanded = showTimeoutMenu,
                                 onDismissRequest = { showTimeoutMenu = false }
@@ -916,7 +913,7 @@ private fun AppSettingsCard(
                 .fillMaxWidth()
                 .clip(SettingsGroupMiddleShape)
                 .clickable { navigator.navigate(CustomizationScreenDestination) },
-            colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+            colors = switchItemColors(checked = false),
             leadingContent = { Icon(Icons.Filled.Palette, null) },
             headlineContent = {
                 Text(
@@ -934,7 +931,7 @@ private fun AppSettingsCard(
                 .fillMaxWidth()
                 .clip(SettingsGroupMiddleShape)
                 .clickable { showBottomsheet = true },
-            colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+            colors = switchItemColors(checked = false),
             leadingContent = { Icon(Icons.Filled.BugReport, null) },
             headlineContent = {
                     Text(
@@ -991,7 +988,7 @@ private fun AppSettingsCard(
                 .fillMaxWidth()
                 .clip(SettingsGroupBottomShape)
                 .clickable { aboutDialog.show() },
-            colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+            colors = switchItemColors(checked = false),
             leadingContent = { Icon(Icons.Filled.ContactPage, null) },
             headlineContent = {
                 Text(
@@ -1028,7 +1025,7 @@ private fun ExportLogBottomSheet(
                             onClick = onSave,
                             modifier = Modifier.size(56.dp).clip(CircleShape)
                         ) {
-                            Icon(Icons.Filled.Save, contentDescription = null)
+                            Icon(Icons.Filled.Save, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                         }
                         Text(
                             text = stringResource(id = R.string.save_log),
@@ -1051,7 +1048,7 @@ private fun ExportLogBottomSheet(
                             onClick = onShare,
                             modifier = Modifier.size(56.dp).clip(CircleShape)
                         ) {
-                            Icon(Icons.Filled.Share, contentDescription = null)
+                            Icon(Icons.Filled.Share, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                         }
                         Text(
                             text = stringResource(id = R.string.send_log),
@@ -1109,7 +1106,7 @@ fun UninstallItem(
     val uninstall = stringResource(id = R.string.settings_uninstall)
     ListItem(
         modifier = modifier.clickable { uninstallDialog.show() },
-        colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+        colors = switchItemColors(checked = false),
         leadingContent = { Icon(Icons.Filled.Delete, uninstall) },
         headlineContent = {
             Text(
@@ -1177,9 +1174,9 @@ fun rememberUninstallDialog(onSelected: (UninstallType) -> Unit): DialogHandle {
                                     role = Role.RadioButton,
                                     onClick = { selection = option },
                                 ),
-                            colors = switchItemColors(checked = selected).copy(
-                                containerColor = if (selected) MaterialTheme.colorScheme.secondaryContainer
-                                else MaterialTheme.colorScheme.surfaceContainerHighest,
+                            colors = switchItemColors(
+                                checked = selected,
+                                uncheckedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
                             ),
                             leadingContent = { Icon(option.icon, contentDescription = null) },
                             headlineContent = {
