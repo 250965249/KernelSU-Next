@@ -18,14 +18,12 @@ import androidx.compose.animation.*
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
@@ -34,6 +32,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
@@ -51,6 +50,7 @@ import com.rifsxd.ksunext.ui.navigation.*
 import com.rifsxd.ksunext.Natives
 import com.rifsxd.ksunext.R
 import com.rifsxd.ksunext.ksuApp
+import com.rifsxd.ksunext.ui.component.DuplicateManager
 import com.rifsxd.ksunext.ui.screen.BottomBarDestination
 import com.rifsxd.ksunext.ui.screen.FlashIt
 import com.rifsxd.ksunext.ui.theme.KernelSUTheme
@@ -247,6 +247,8 @@ class MainActivity : FragmentActivity() {
 
                     val fullFeatured = Natives.isFullFeatured()
 
+                    if (!appLockState.value) DuplicateManager()
+
                     val currentRoute = navigator.currentDestination
 
                     val homeDestination = BottomBarDestination.entries.firstOrNull()
@@ -300,6 +302,11 @@ class MainActivity : FragmentActivity() {
                         else -> !isScrollingDown.value && navBarEnabled.value
                     }
 
+                    val allModules = moduleViewModel.allModules
+                    val moduleUpdateCount by produceState(0, allModules, navBarEnabled.value) {
+                        value = if (navBarEnabled.value) moduleViewModel.countUpdates(allModules) else 0
+                    }
+
                     Scaffold(
                         contentWindowInsets = WindowInsets(0, 0, 0, 0)
                     ) { innerPadding ->
@@ -338,7 +345,7 @@ class MainActivity : FragmentActivity() {
                                 enter = slideInVertically(initialOffsetY = { it }) + fadeIn(),
                                 exit = slideOutVertically(targetOffsetY = { it }) + fadeOut()
                             ) {
-                                BottomBar(navigator, lastValidNavbarSelection, pagerPreview)
+                                BottomBar(navigator, lastValidNavbarSelection, pagerPreview, moduleUpdateCount)
                             }
                         }
                     }
@@ -497,6 +504,7 @@ private fun BottomBar(
     navigator: DestinationsNavigator,
     lastValidSelection: MutableState<Int>,
     pagerPreview: AppDestination?,
+    moduleUpdateCount: Int,
 ) {
     val fullFeatured = Natives.isFullFeatured()
 
@@ -603,9 +611,19 @@ private fun BottomBar(
                             animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
                             label = "navigationItemColor"
                         )
-                        Surface(
+                        val pressedShape = MaterialTheme.shapes.small.let {
+                            when (index) {
+                                0 -> it.copy(topStart = CircleShape.topStart, bottomStart = CircleShape.bottomStart)
+                                visibleDestinations.lastIndex -> it.copy(topEnd = CircleShape.topEnd, bottomEnd = CircleShape.bottomEnd)
+                                else -> it
+                            }
+                        }
+                        ToggleButton(
+                            checked = isSelected,
+                            onCheckedChange = { navigateToIndex(index) },
                             modifier = Modifier
                                 .weight(weight)
+                                .heightIn(min = 56.dp)
                                 .onGloballyPositioned { coordinates ->
                                     val position = coordinates.positionInParent()
                                     itemBounds[index] = Rect(
@@ -615,47 +633,48 @@ private fun BottomBar(
                                         bottom = position.y + coordinates.size.height
                                     )
                                 }
-                                .clip(CircleShape)
-                                .selectable(
-                                    selected = isSelected,
-                                    role = Role.Tab,
-                                    onClick = { navigateToIndex(index) }
-                                )
-                                .semantics { contentDescription = label },
-                            shape = CircleShape,
-                            color = containerColor,
-                            contentColor = if (isSelected) {
-                                MaterialTheme.colorScheme.onSecondaryContainer
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            }
+                                .semantics {
+                                    role = Role.Tab
+                                    contentDescription = label
+                                },
+                            shapes = ToggleButtonDefaults.shapes(pressedShape = pressedShape, checkedShape = CircleShape),
+                            colors = ToggleButtonDefaults.toggleButtonColors(
+                                containerColor = containerColor,
+                                contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                checkedContainerColor = containerColor,
+                                checkedContentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                            ),
+                            contentPadding = PaddingValues(8.dp)
                         ) {
-                            Row(
-                                modifier = Modifier
-                                    .heightIn(min = 56.dp)
-                                    .padding(horizontal = 8.dp, vertical = 8.dp),
-                                horizontalArrangement = Arrangement.Center,
-                                verticalAlignment = Alignment.CenterVertically
+                            BadgedBox(
+                                badge = {
+                                    if (destination == BottomBarDestination.Module && moduleUpdateCount > 0) {
+                                        Badge(
+                                            containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                                            contentColor = MaterialTheme.colorScheme.onTertiaryContainer
+                                        ) { Text(moduleUpdateCount.toString()) }
+                                    }
+                                }
                             ) {
                                 Icon(
                                     imageVector = if (isSelected) destination.iconSelected else destination.iconNotSelected,
                                     contentDescription = null
                                 )
-                                AnimatedVisibility(
-                                    visible = isSelected,
-                                    enter = expandHorizontally() + fadeIn(),
-                                    exit = shrinkHorizontally() + fadeOut()
-                                ) {
-                                    Text(
-                                        text = label,
-                                        modifier = Modifier
-                                            .padding(start = 8.dp)
-                                            .clearAndSetSemantics { },
-                                        style = MaterialTheme.typography.labelLarge,
-                                        maxLines = 1,
-                                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
-                                    )
-                                }
+                            }
+                            AnimatedVisibility(
+                                visible = isSelected,
+                                enter = expandHorizontally() + fadeIn(),
+                                exit = shrinkHorizontally() + fadeOut()
+                            ) {
+                                Text(
+                                    text = label,
+                                    modifier = Modifier
+                                        .padding(start = 8.dp)
+                                        .clearAndSetSemantics { },
+                                    style = MaterialTheme.typography.labelLarge,
+                                    maxLines = 1,
+                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                                )
                             }
                         }
                     }
